@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>芪昉翻译器</title>
+<style>
+  :root{
+    --ink:#1b1b1b;
+    --line:#dcdcdc;
+    --gray:#8b8b8b;
+  }
+  html,body{height:100%;}
+  body{
+    margin:0;background:#fff;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    display:flex;align-items:center;justify-content:center;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+  }
+  .stage{width:min(560px,86vw);text-align:center;}
+
+  /* 中间大字 */
+  .big{
+    font-size:clamp(34px,6.2vw,54px);
+    letter-spacing:.14em;
+    font-weight:600;
+    line-height:1.55;
+    min-height:1.55em;
+    transition:font-size .22s ease,color .22s ease,letter-spacing .22s ease;
+    word-break:break-word;
+  }
+  .big.out{
+    font-size:clamp(26px,4.6vw,40px);
+    letter-spacing:.08em;
+    font-weight:500;
+  }
+  .big.miss{color:var(--gray);font-weight:400;font-size:clamp(20px,3.2vw,26px);letter-spacing:.1em;}
+
+  form{margin:40px 0 0;}
+  input{
+    width:100%;box-sizing:border-box;
+    border:0;border-bottom:1px solid var(--line);
+    padding:10px 4px;
+    font-size:18px;font-family:inherit;color:var(--ink);
+    background:transparent;outline:none;text-align:center;letter-spacing:.06em;
+    user-select:text;
+    transition:border-color .2s;
+  }
+  input::placeholder{color:#c2c2c2;}
+  input:focus{border-bottom-color:var(--ink);}
+
+  .hint{
+    margin-top:15px;
+    font-size:12.5px;color:var(--gray);letter-spacing:.06em;
+    line-height:1.6;
+  }
+
+  /* 开发者工具挡板 */
+  body.guard::before{
+    content:"";
+    position:fixed;inset:0;background:#fff;z-index:98;
+  }
+  body.guard::after{
+    content:"请先关闭开发者工具";
+    position:fixed;inset:0;z-index:99;
+    display:flex;align-items:center;justify-content:center;
+    background:#fff;color:#b3261e;
+    font-size:20px;letter-spacing:.22em;
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="big" id="big">芪昉翻译器</div>
+
+  <form id="form" autocomplete="off">
+    <input id="q" type="text" maxlength="80" placeholder="输入词条" spellcheck="false">
+  </form>
+
+  <div class="hint">示例：《芪昉演经》xxx</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+   *  词条表（内容以后再填）
+   *  写法：键 = 输入框里打的原文，值 = 大字显示出来的译文
+   *  想藏一下的话用 _x('...') 把两端都编码，具体见文件末尾的 _enc 说明
+   * ============================================================ */
+  const WORDS = {
+    /* '芪昉演经': '……', */
+  };
+
+  const big   = document.getElementById('big');
+  const form  = document.getElementById('form');
+  const input = document.getElementById('q');
+
+  function show(text, cls) {
+    big.textContent = text;
+    big.className = 'big' + (cls ? ' ' + cls : '');
+  }
+
+  function lookup(raw) {
+    const t = String(raw == null ? '' : raw).trim();
+    if (!t) return null;
+    if (Object.prototype.hasOwnProperty.call(WORDS, t)) return WORDS[t];
+    return null;
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q) { show('芪昉翻译器'); return; }
+    const out = lookup(q);
+    if (out == null) { show('（暂无词条）', 'miss'); return; }
+    show(out, 'out');
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      input.value = '';
+      show('芪昉翻译器');
+      input.focus();
+    }
+  });
+
+  input.focus();
+
+  /* ============================================================
+   *  前端防护
+   *  · 挡 F12 / Ctrl+Shift+I J C K / Ctrl+U / Ctrl+S / Ctrl+P
+   *  · 右键菜单
+   *  · 窗口尺寸异常（开发者工具停靠）时整页糊一层
+   * ============================================================ */
+  const CFG = { guard: true };
+
+  document.addEventListener('keydown', function (e) {
+    const k = (e.key || '').toLowerCase();
+    if (e.key === 'F12') { e.preventDefault(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey &&
+        ['i', 'j', 'c', 'k'].indexOf(k) >= 0) { e.preventDefault(); return; }
+    if ((e.ctrlKey || e.metaKey) && ['u', 's', 'p'].indexOf(k) >= 0) {
+      e.preventDefault(); return;
+    }
+  }, true);
+
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  if (CFG.guard) {
+    /* 记一个开机时的窗口差值做基线：之后差值突然变大，多半是开发者工具停靠上来了。
+       直接比绝对值会在某些窗口/内嵌环境里误报，所以只看「变化量」。 */
+    const bw = Math.abs(window.outerWidth - window.innerWidth);
+    const bh = Math.abs(window.outerHeight - window.innerHeight);
+    let on = false;
+    const check = function () {
+      const dw = Math.abs(window.outerWidth - window.innerWidth) - bw;
+      const dh = Math.abs(window.outerHeight - window.innerHeight) - bh;
+      const hit = dw > 220 || dh > 280;
+      if (hit !== on) {
+        on = hit;
+        document.body.classList.toggle('guard', hit);
+      }
+    };
+    setInterval(check, 800);
+  }
+
+  /* ============================================================
+   *  编码辅助（以后填词条用）
+   *  把字符串每个字符的 charCode 异或 KEY 再转成十六进制，
+   *  _x('十六进制') 解回原文。KEY 换掉记得两边一起换。
+   * ============================================================ */
+  const KEY = 90;
+  window._x = function (hex) {
+    let s = '';
+    for (let i = 0; i < hex.length; i += 4) {
+      s += String.fromCharCode(parseInt(hex.substr(i, 4), 16) ^ KEY);
+    }
+    return s;
+  };
+  window._enc = function (str) {
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+      const v = (str.charCodeAt(i) ^ KEY).toString(16);
+      out += ('0000' + v).slice(-4);
+    }
+    return out;
+  };
+
+})();
+</script>
+</body>
+</html>
